@@ -3,7 +3,10 @@
 .kotlin/
 local.properties
 **/build/
+**/bin/
+**/obj/
 *.iml
 .idea/
 .DS_Store
+desktop/dist/
 

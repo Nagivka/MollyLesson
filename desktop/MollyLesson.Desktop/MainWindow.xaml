@@ -1,0 +1,201 @@
+<Window x:Class="Nagivka.MollyLesson.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MollyLesson" Width="372" Height="690" MinWidth="330" MinHeight="520"
+        WindowStyle="None" ResizeMode="CanResizeWithGrip" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="True" Topmost="True"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+  <Border x:Name="CardBorder" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}"
+          BorderThickness="1" CornerRadius="30" Padding="16" SnapsToDevicePixels="True">
+    <Grid>
+      <Grid x:Name="WidgetView">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="1,0,1,14" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <Border Width="42" Height="42" CornerRadius="16" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center">
+            <TextBlock Text="M" Foreground="{DynamicResource OnAccentBrush}" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="MollyLesson" FontSize="16" FontWeight="SemiBold" />
+            <TextBlock x:Name="AccountCaption" Text="Расписание уроков" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" Margin="0,2,0,0" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+            <Button x:Name="SettingsButton" Content="⚙" Width="34" Height="34" Padding="0" Margin="0,0,5,0" Click="SettingsButton_Click" AutomationProperties.Name="Настройки" />
+            <Button Content="—" Width="34" Height="34" Padding="0" Click="MinimizeButton_Click" AutomationProperties.Name="Свернуть" />
+            <Button Content="×" Width="34" Height="34" Padding="0" Margin="5,0,0,0" Click="CloseButton_Click" AutomationProperties.Name="Закрыть" />
+          </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="1,0,5,2">
+          <StackPanel>
+            <Grid Margin="1,0,1,12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <Button Content="‹" Width="34" Height="34" Padding="0" Click="PreviousDayButton_Click" AutomationProperties.Name="Предыдущий день" />
+              <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="DateTitle" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                <TextBlock x:Name="DateSubtitle" Text="РАСПИСАНИЕ НА ДЕНЬ" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource OnSurfaceVariantBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" />
+              </StackPanel>
+              <Button Grid.Column="2" Content="›" Width="34" Height="34" Padding="0" Click="NextDayButton_Click" AutomationProperties.Name="Следующий день" />
+            </Grid>
+
+            <Border x:Name="SummaryBorder" Background="{DynamicResource AccentSoftBrush}" CornerRadius="24" Padding="17" Margin="0,0,0,14">
+              <StackPanel>
+                <TextBlock x:Name="SummaryEyebrow" Text="СЛЕДУЮЩИЙ УРОК" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                <TextBlock x:Name="SummarySubject" Text="Подключите расписание" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,1" TextWrapping="Wrap" />
+                <TextBlock x:Name="SummaryDetails" FontSize="12" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                <TextBlock x:Name="SummaryCountdown" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,7,0,0" />
+              </StackPanel>
+            </Border>
+
+            <Grid Margin="2,0,2,9">
+              <TextBlock Text="Уроки" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock x:Name="LessonCount" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding LessonCards}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{Binding CardBrush}" CornerRadius="20" Padding="13" Margin="0,0,0,8">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Top">
+                        <TextBlock Text="{Binding Start}" FontSize="12" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding End}" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" Margin="0,2,0,0" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                        <TextBlock Text="{Binding Subject}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        <TextBlock Text="{Binding Homework}" FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                      </StackPanel>
+                      <Border Grid.Column="2" Background="{DynamicResource AccentBrush}" CornerRadius="12" Padding="7,4" VerticalAlignment="Top" Visibility="{Binding BadgeVisibility}">
+                        <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource OnAccentBrush}" FontSize="8" FontWeight="Bold" />
+                      </Border>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Border x:Name="EmptyState" Background="{DynamicResource SurfaceContainerBrush}" CornerRadius="22" Padding="18" Margin="0,1,0,8" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock x:Name="EmptyTitle" Text="На этот день уроков нет" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock x:Name="EmptyDescription" Text="Подключите BilimClass или добавьте урок вручную." FontSize="12" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,5,0,12" />
+                <Button Content="Настроить расписание" Style="{StaticResource FilledButton}" HorizontalAlignment="Left" Click="SettingsButton_Click" />
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="SyncStatus" FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="3,2,3,8" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Margin="0,11,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <Button x:Name="RefreshButton" Content="↻  Обновить" HorizontalAlignment="Left" Click="RefreshButton_Click" />
+          <Button Grid.Column="1" Content="Сегодня" Click="TodayButton_Click" />
+        </Grid>
+      </Grid>
+
+      <Grid x:Name="SettingsView" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Button Content="‹" Width="36" Height="36" Padding="0" Click="BackButton_Click" AutomationProperties.Name="Назад" />
+          <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="Настройки" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="MollyLesson для Windows" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+          </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="1,0,5,4">
+          <StackPanel>
+            <Border Background="{DynamicResource SurfaceContainerBrush}" CornerRadius="23" Padding="15" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="BilimClass" FontSize="15" FontWeight="SemiBold" />
+                <TextBlock x:Name="AccountStatus" Text="Не подключён" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                <TextBox x:Name="LoginBox" ToolTip="Логин ученика" Margin="0,0,0,7" />
+                <PasswordBox x:Name="PasswordBox" ToolTip="Пароль" Margin="0,0,0,7" />
+                <StackPanel Orientation="Horizontal">
+                  <Button x:Name="ConnectButton" Content="Войти и синхронизировать" Style="{StaticResource FilledButton}" Click="ConnectButton_Click" />
+                  <Button x:Name="DisconnectButton" Content="Выйти" Margin="7,0,0,0" Click="DisconnectButton_Click" Visibility="Collapsed" />
+                </StackPanel>
+                <Button Content="Поддержка BilimClass" HorizontalAlignment="Left" Padding="0" Background="Transparent" Foreground="{DynamicResource AccentBrush}" Click="SupportButton_Click" Margin="0,8,0,0" />
+                <TextBlock Text="Пароль используется только для входа и не сохраняется. Данные расписания и токен сессии зашифрованы Windows DPAPI на этом компьютере." FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+              </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceContainerBrush}" CornerRadius="23" Padding="15" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Внешний вид" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                <TextBlock Text="Цветовая палитра" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                <ComboBox x:Name="PaletteCombo" SelectionChanged="Appearance_Changed" Margin="0,4,0,9">
+                  <ComboBoxItem Content="Лаванда" Tag="Lavender" />
+                  <ComboBoxItem Content="Океан" Tag="Ocean" />
+                  <ComboBoxItem Content="Мята" Tag="Mint" />
+                  <ComboBoxItem Content="Персик" Tag="Peach" />
+                  <ComboBoxItem Content="Ночь" Tag="Night" />
+                </ComboBox>
+                <TextBlock Text="Тема" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                <ComboBox x:Name="ThemeCombo" SelectionChanged="Appearance_Changed" Margin="0,4,0,8">
+                  <ComboBoxItem Content="Системная" Tag="System" />
+                  <ComboBoxItem Content="Светлая" Tag="Light" />
+                  <ComboBoxItem Content="Тёмная" Tag="Dark" />
+                </ComboBox>
+                <CheckBox x:Name="ShowRoomCheck" Content="Показывать кабинет" Checked="Appearance_CheckChanged" Unchecked="Appearance_CheckChanged" />
+                <CheckBox x:Name="ShowTeacherCheck" Content="Показывать учителя" Checked="Appearance_CheckChanged" Unchecked="Appearance_CheckChanged" />
+                <CheckBox x:Name="AlwaysOnTopCheck" Content="Поверх окон" Checked="Appearance_CheckChanged" Unchecked="Appearance_CheckChanged" />
+                <CheckBox x:Name="CompactCheck" Content="Компактный размер виджета" Checked="Appearance_CheckChanged" Unchecked="Appearance_CheckChanged" />
+                <CheckBox x:Name="AutoStartCheck" Content="Запускать при входе в Windows" Checked="Appearance_CheckChanged" Unchecked="Appearance_CheckChanged" />
+                <TextBlock Text="Прозрачность карточки" FontSize="11" Foreground="{DynamicResource OnSurfaceVariantBrush}" Margin="0,9,0,0" />
+                <Slider x:Name="OpacitySlider" Minimum="0.78" Maximum="1" TickFrequency="0.02" IsSnapToTickEnabled="False" ValueChanged="OpacitySlider_Changed" />
+              </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceContainerBrush}" CornerRadius="23" Padding="15" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="Ручное расписание" FontSize="15" FontWeight="SemiBold" />
+                <TextBlock Text="Уроки повторяются каждую неделю. Данные BilimClass отображаются отдельно." FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                <TextBox x:Name="SubjectBox" ToolTip="Предмет" Margin="0,0,0,7" />
+                <Grid Margin="0,0,0,7">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <ComboBox x:Name="DayCombo" SelectedIndex="0">
+                    <ComboBoxItem Content="Понедельник" Tag="1" /><ComboBoxItem Content="Вторник" Tag="2" /><ComboBoxItem Content="Среда" Tag="3" /><ComboBoxItem Content="Четверг" Tag="4" /><ComboBoxItem Content="Пятница" Tag="5" /><ComboBoxItem Content="Суббота" Tag="6" /><ComboBoxItem Content="Воскресенье" Tag="7" />
+                  </ComboBox>
+                  <TextBox x:Name="StartBox" Grid.Column="2" Text="08:00" ToolTip="Начало, например 08:00" />
+                </Grid>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBox x:Name="EndBox" Text="08:45" ToolTip="Конец, например 08:45" />
+                  <TextBox x:Name="RoomBox" Grid.Column="2" ToolTip="Кабинет (необязательно)" />
+                </Grid>
+                <TextBox x:Name="TeacherBox" ToolTip="Учитель (необязательно)" Margin="0,0,0,8" />
+                <Button Content="Добавить урок" Style="{StaticResource FilledButton}" HorizontalAlignment="Left" Click="AddLessonButton_Click" />
+                <TextBlock x:Name="ManualScheduleStatus" FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,8,0,3" />
+                <ItemsControl ItemsSource="{Binding ManualLessonCards}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid Margin="0,5,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                          <TextBlock Text="{Binding Subject}" FontSize="12" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding Summary}" FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Удалить" Padding="9,5" Tag="{Binding Id}" Click="DeleteLessonButton_Click" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="BilimClass API неофициальный и может меняться. Если сервис потребует CAPTCHA, пройдите проверку на официальном сайте или в приложении — MollyLesson не пытается обходить её." FontSize="10" Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="3,2,3,12" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
+
