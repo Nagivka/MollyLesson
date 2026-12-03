@@ -3,11 +3,13 @@ package ua.nagivka.mollylesson.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -25,7 +27,6 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
-import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
@@ -82,17 +83,18 @@ object NextLessonWidget : GlanceAppWidget() {
 @Composable
 private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean) {
     val size = LocalSize.current
+    val context = LocalContext.current
     val compact = size.height < 145.dp || size.width < 225.dp
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .background(ColorProvider(Color(0xFFE9E2FF)))
-            .clickable(actionStartActivity<MainActivity>())
+            .clickable(actionStartActivity(Intent(context, MainActivity::class.java)))
             .padding(if (compact) 14.dp else 18.dp),
         verticalAlignment = Alignment.Vertical.Top,
     ) {
         Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
             Text("MOLLYLESSON", style = TextStyle(color = ColorProvider(Color(0xFF514477)), fontWeight = FontWeight.Bold))
-            Spacer(GlanceModifier.defaultWeight())
+            Spacer(GlanceModifier.width(10.dp))
             Text(
                 LocalDate.now().dayOfWeek.localizedDay(),
                 style = TextStyle(color = ColorProvider(Color(0xFF514477))),
@@ -122,7 +124,7 @@ private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean) {
                         maxLines = 1,
                     )
                     if (lesson.room.isNotBlank()) {
-                        Spacer(GlanceModifier.defaultWeight())
+                        Spacer(GlanceModifier.width(10.dp))
                         Text(lesson.room, style = TextStyle(color = ColorProvider(Color(0xFF514477))))
                     }
                 }
@@ -134,10 +136,11 @@ private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean) {
 @Composable
 private fun NextLessonContent(lesson: Lesson?, connected: Boolean) {
     val compact = LocalSize.current.width < 210.dp
+    val context = LocalContext.current
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .background(ColorProvider(Color(0xFFDCE8FF)))
-            .clickable(actionStartActivity<MainActivity>())
+            .clickable(actionStartActivity(Intent(context, MainActivity::class.java)))
             .padding(if (compact) 14.dp else 18.dp),
         verticalAlignment = Alignment.Vertical.Top,
     ) {
@@ -205,3 +208,4 @@ private fun java.time.DayOfWeek.localizedDay(): String = when (this.value) {
     6 -> "СБ"
     else -> "ВС"
 }
+
