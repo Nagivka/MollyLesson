@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget_description">Расписание на сегодня с ближайшими уроками</string>
+    <string name="next_widget_description">Следующий урок, время и кабинет</string>
+</resources>
+
