@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "ua.nagivka.mollylesson"
         minSdk = 35
-    targetSdk = 36
+        targetSdk = 36
         versionCode = 2
         versionName = "1.0.1"
     }
