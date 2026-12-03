@@ -47,6 +47,7 @@ class BilimClassClient {
         val profile = root.optJSONObject("user_info")
             ?: throw BilimClassException("BilimClass вернул неполный профиль.")
         val student = profile.optJSONObject("studentInfo")
+            ?: throw BilimClassException("В аккаунте не найден профиль ученика BilimClass.")
         val school = profile.optJSONObject("school")
         val schoolId = profile.optInt("school_id", 0).takeIf { it > 0 }
             ?: school?.optJSONArray("eduYears")?.let { years ->
@@ -55,7 +56,7 @@ class BilimClassClient {
                     ?.optInt("schoolId", 0)
             }?.takeIf { it > 0 }
             ?: throw BilimClassException("Не удалось определить школу для этого аккаунта.")
-        val studentUuid = student?.optString("studentSchoolUuid").orEmpty()
+        val studentUuid = student.optString("studentSchoolUuid")
         if (studentUuid.isBlank()) {
             throw BilimClassException(
                 "Этот аккаунт не содержит профиль ученика. Войдите с логином ученика BilimClass.",
@@ -181,3 +182,4 @@ class BilimClassClient {
         }
     }
 }
+
