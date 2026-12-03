@@ -22,14 +22,15 @@ class ScheduleSyncWorker(context: Context, parameters: WorkerParameters) : Corou
         val store = ScheduleStore(applicationContext)
         val account = store.account() ?: return Result.success()
         return try {
-            val lessons = BilimClassClient().fetchWeek(account, LocalDate.now())
-            store.replaceBilimClassLessons(lessons)
+            val requestedDate = LocalDate.now()
+            val lessons = BilimClassClient().fetchWeek(account, requestedDate)
+            store.replaceBilimClassLessons(lessons, requestedDate)
             store.markSynced()
             WidgetUpdater.update(applicationContext)
             Result.success()
         } catch (error: BilimClassException) {
             store.markSyncError(error.message ?: "Не удалось обновить расписание.")
-            if (error.needsLogin) Result.failure() else Result.retry()
+            if (error.needsLogin || error.needsHumanVerification || !error.retryable) Result.failure() else Result.retry()
         } catch (error: Exception) {
             store.markSyncError("Не удалось обновить расписание. Повторим позже.")
             Result.retry()

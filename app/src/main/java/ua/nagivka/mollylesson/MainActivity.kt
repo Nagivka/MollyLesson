@@ -1,12 +1,11 @@
 package ua.nagivka.mollylesson
 
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,15 +42,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,10 +71,14 @@ import ua.nagivka.mollylesson.data.BilimClassClient
 import ua.nagivka.mollylesson.data.BilimClassException
 import ua.nagivka.mollylesson.data.Lesson
 import ua.nagivka.mollylesson.data.ScheduleStore
+import ua.nagivka.mollylesson.data.ScheduleLogic
 import ua.nagivka.mollylesson.sync.SyncScheduler
 import ua.nagivka.mollylesson.widget.NextLessonWidgetReceiver
 import ua.nagivka.mollylesson.widget.TodayWidgetReceiver
 import ua.nagivka.mollylesson.widget.WidgetUpdater
+import ua.nagivka.mollylesson.widget.WidgetPalette
+import ua.nagivka.mollylesson.widget.WidgetSettings
+import ua.nagivka.mollylesson.widget.WidgetSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,21 +102,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MollyLessonTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (androidx.compose.foundation.isSystemInDarkTheme()) {
-            androidx.compose.material3.dynamicDarkColorScheme(context)
-        } else {
-            androidx.compose.material3.dynamicLightColorScheme(context)
-        }
+    val colors = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+        androidx.compose.material3.dynamicDarkColorScheme(context)
     } else {
-        androidx.compose.material3.lightColorScheme(
-            primary = Color(0xFF6254A4),
-            secondary = Color(0xFF53658F),
-            tertiary = Color(0xFF8B4F74),
-            primaryContainer = Color(0xFFE9E2FF),
-            secondaryContainer = Color(0xFFDCE8FF),
-            tertiaryContainer = Color(0xFFFFD8EA),
-        )
+        androidx.compose.material3.dynamicLightColorScheme(context)
     }
     MaterialTheme(colorScheme = colors, content = content)
 }
@@ -131,12 +128,14 @@ private fun MollyLessonApp() {
     val page = MainPage.valueOf(pageName)
     var account by remember { mutableStateOf(store.account()) }
     var lessons by remember { mutableStateOf(store.allLessons()) }
-    var lastSync by remember { mutableStateOf(store.lastSyncMillis()) }
+    var lastSync by remember { mutableLongStateOf(store.lastSyncMillis()) }
     var syncError by remember { mutableStateOf(store.syncError()) }
     var busy by remember { mutableStateOf(false) }
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var editorOpen by remember { mutableStateOf(false) }
-    var editingLesson by remember { mutableStateOf<Lesson?>(null) }
+    val dateSaver = Saver<LocalDate, String>(save = { it.toString() }, restore = LocalDate::parse)
+    var selectedDate by rememberSaveable(stateSaver = dateSaver) { mutableStateOf(LocalDate.now()) }
+    var editorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingLessonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var widgetSettings by remember { mutableStateOf(WidgetSettingsStore.read(context)) }
 
     fun reload() {
         lessons = store.allLessons()
@@ -146,10 +145,10 @@ private fun MollyLessonApp() {
         WidgetUpdater.update(context)
     }
 
-    fun refreshSchedule(date: LocalDate = LocalDate.now()) {
+    fun refreshSchedule(date: LocalDate = LocalDate.now(), showFeedback: Boolean = true) {
         val savedAccount = account
         if (savedAccount == null) {
-            coroutineScope.launch { snackbar.showSnackbar("Сначала подключите BilimClass.") }
+            if (showFeedback) coroutineScope.launch { snackbar.showSnackbar("Сначала подключите BilimClass.") }
             return
         }
         coroutineScope.launch {
@@ -158,13 +157,13 @@ private fun MollyLessonApp() {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
                     val fresh = BilimClassClient().fetchWeek(savedAccount, date)
-                    store.replaceBilimClassLessons(fresh)
+                    store.replaceBilimClassLessons(fresh, date)
                     store.markSynced()
                 }
             }
             if (outcome.isSuccess) {
                 reload()
-                snackbar.showSnackbar("Расписание обновлено")
+                if (showFeedback) snackbar.showSnackbar("Расписание обновлено")
             } else {
                 val error = outcome.exceptionOrNull()
                 val message = error?.message ?: "Не удалось обновить расписание."
@@ -176,7 +175,7 @@ private fun MollyLessonApp() {
                     reload()
                     syncError = message
                 }
-                snackbar.showSnackbar(message)
+                if (showFeedback) snackbar.showSnackbar(message)
             }
             busy = false
         }
@@ -193,13 +192,14 @@ private fun MollyLessonApp() {
                     val profile = client.login(
                         login = login,
                         password = password,
-                        eduYear = academicYear(LocalDate.now()),
+                        eduYear = ScheduleLogic.academicYear(LocalDate.now()),
                         deviceId = BilimClassClient.newDeviceId(context),
                     )
                     savedProfile = profile
                     store.saveAccount(profile)
-                    val schedule = client.fetchWeek(profile)
-                    store.replaceBilimClassLessons(schedule)
+                    val date = LocalDate.now()
+                    val schedule = client.fetchWeek(profile, date)
+                    store.replaceBilimClassLessons(schedule, date)
                     store.markSynced()
                 }
             }
@@ -226,7 +226,7 @@ private fun MollyLessonApp() {
         store.saveManualLesson(lesson)
         reload()
         editorOpen = false
-        editingLesson = null
+        editingLessonId = null
         coroutineScope.launch { snackbar.showSnackbar("Урок сохранён") }
     }
 
@@ -239,7 +239,7 @@ private fun MollyLessonApp() {
     }
 
     val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val selectedLessons = lessonsOn(lessons, selectedDate)
+    val selectedLessons = ScheduleLogic.lessonsOn(lessons, selectedDate)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -260,8 +260,10 @@ private fun MollyLessonApp() {
             Modifier.fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            when (page) {
+            Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                when (page) {
                 MainPage.TODAY -> TodayPage(
                     date = selectedDate,
                     weekStart = weekStart,
@@ -269,11 +271,11 @@ private fun MollyLessonApp() {
                     connected = account != null,
                     onDate = { selectedDate = it },
                     onAdd = {
-                        editingLesson = null
+                        editingLessonId = null
                         editorOpen = true
                     },
                     onEdit = { lesson ->
-                        editingLesson = lesson
+                        editingLessonId = lesson.id
                         editorOpen = true
                     },
                     onConnect = { pageName = MainPage.ACCOUNT.name },
@@ -282,24 +284,33 @@ private fun MollyLessonApp() {
                 MainPage.WEEK -> WeekPage(
                     weekStart = weekStart,
                     allLessons = lessons,
-                    onShiftWeek = { selectedDate = selectedDate.plusWeeks(it.toLong()) },
+                    onShiftWeek = {
+                        selectedDate = selectedDate.plusWeeks(it.toLong())
+                        if (account != null) refreshSchedule(selectedDate, showFeedback = false)
+                    },
                     onPickDay = {
                         selectedDate = it
                         pageName = MainPage.TODAY.name
                     },
                     onEdit = { lesson ->
-                        editingLesson = lesson
+                        editingLessonId = lesson.id
                         editorOpen = true
                     },
                     onAdd = {
-                        editingLesson = null
+                        editingLessonId = null
                         editorOpen = true
                     },
                 )
 
                 MainPage.WIDGETS -> WidgetsPage(
-                    todayLessons = selectedLessons,
+                    todayLessons = ScheduleLogic.lessonsOn(lessons, LocalDate.now()),
                     connected = account != null,
+                    settings = widgetSettings,
+                    onSettingsChange = { settings ->
+                        widgetSettings = settings
+                        WidgetSettingsStore.write(context, settings)
+                        WidgetUpdater.update(context)
+                    },
                     onAddWidget = { receiver ->
                         val added = WidgetUpdater.pin(context, receiver)
                         coroutineScope.launch {
@@ -326,30 +337,38 @@ private fun MollyLessonApp() {
                     },
                     onOpenWebsite = {
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bilimclass.kz/")))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, "https://bilimclass.kz/".toUri()))
                         }.onFailure {
                             coroutineScope.launch { snackbar.showSnackbar("Не удалось открыть сайт BilimClass") }
                         }
                     },
+                    onOpenSupport = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, "https://t.me/BilimClassHelpBot".toUri()))
+                        }.onFailure {
+                            coroutineScope.launch { snackbar.showSnackbar("Не удалось открыть поддержку BilimClass") }
+                        }
+                    },
                 )
+                }
             }
         }
     }
 
     if (editorOpen) {
         LessonEditorDialog(
-            initial = editingLesson,
+            initial = editingLessonId?.let { id -> lessons.firstOrNull { it.id == id } },
             defaultDay = selectedDate.dayOfWeek.value,
             onDismiss = {
                 editorOpen = false
-                editingLesson = null
+                editingLessonId = null
             },
             onSave = ::addLesson,
             onDelete = { lesson ->
                 store.deleteManualLesson(lesson.id)
                 reload()
                 editorOpen = false
-                editingLesson = null
+                editingLessonId = null
                 coroutineScope.launch { snackbar.showSnackbar("Урок удалён") }
             },
         )
@@ -425,7 +444,7 @@ private fun DaySelector(weekStart: LocalDate, selected: LocalDate, onDate: (Loca
 
 @Composable
 private fun UpcomingCard(lessons: List<Lesson>) {
-    val timing = findCurrentAndNext(lessons)
+    val timing = ScheduleLogic.currentAndNext(lessons)
     val current = timing.first
     val next = timing.second
     val container = MaterialTheme.colorScheme.primaryContainer
@@ -549,7 +568,7 @@ private fun WeekPage(
         Spacer(Modifier.height(7.dp))
         (0L..6L).forEach { offset ->
             val date = weekStart.plusDays(offset)
-            val items = lessonsOn(allLessons, date)
+            val items = ScheduleLogic.lessonsOn(allLessons, date)
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { onPickDay(date) },
                 shape = RoundedCornerShape(25.dp),
@@ -597,6 +616,8 @@ private fun CompactLessonRow(lesson: Lesson, onEdit: (() -> Unit)?) {
 private fun WidgetsPage(
     todayLessons: List<Lesson>,
     connected: Boolean,
+    settings: WidgetSettings,
+    onSettingsChange: (WidgetSettings) -> Unit,
     onAddWidget: (Class<out androidx.glance.appwidget.GlanceAppWidgetReceiver>) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -604,12 +625,17 @@ private fun WidgetsPage(
         Text("Твой главный экран", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text("Выбери виджет и держи расписание под рукой.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
-        WidgetPreviewCard(title = "Сегодня", color = MaterialTheme.colorScheme.primaryContainer) {
+        WidgetPreviewCard(
+            title = "Сегодня",
+            color = settings.palette.background,
+            titleColor = settings.palette.heading,
+            contentColor = settings.palette.text,
+        ) {
             todayLessons.take(3).forEach { lesson ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(lesson.start.ifBlank { "—" }, modifier = Modifier.width(60.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(lesson.start.ifBlank { "—" }, modifier = Modifier.width(60.dp), fontWeight = FontWeight.Bold, color = settings.palette.accent)
                     Text(lesson.subject, modifier = Modifier.weight(1f), maxLines = 1, fontWeight = FontWeight.SemiBold)
-                    if (lesson.room.isNotBlank()) Text(lesson.room, style = MaterialTheme.typography.labelSmall)
+                    if (settings.showRoom && lesson.room.isNotBlank()) Text(lesson.room, style = MaterialTheme.typography.labelSmall)
                 }
             }
             if (todayLessons.isEmpty()) Text(if (connected) "На сегодня уроков нет" else "Подключи BilimClass или добавь уроки")
@@ -618,18 +644,44 @@ private fun WidgetsPage(
             Text("Добавить «Сегодня»")
         }
         Spacer(Modifier.height(12.dp))
-        val featured = findCurrentAndNext(todayLessons).let { it.first ?: it.second }
-        WidgetPreviewCard(title = "Следующий урок", color = MaterialTheme.colorScheme.secondaryContainer) {
+        val timing = ScheduleLogic.currentAndNext(todayLessons)
+        val featured = timing.first ?: timing.second
+        WidgetPreviewCard(
+            title = if (timing.first != null) "Сейчас идёт" else "Следующий урок",
+            color = settings.palette.background,
+            titleColor = settings.palette.heading,
+            contentColor = settings.palette.text,
+        ) {
             if (featured == null) {
                 Text(if (connected) "На сегодня всё!" else "Добавь расписание", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             } else {
                 Text(featured.subject, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(listOf(featured.start, featured.end).filter(String::isNotBlank).joinToString("–").ifBlank { "Время уточняется" })
-                if (featured.room.isNotBlank()) Text("Кабинет ${featured.room}")
+                if (settings.showRoom && featured.room.isNotBlank()) Text("Кабинет ${featured.room}")
+                if (settings.showTeacher && featured.teacher.isNotBlank()) Text(featured.teacher)
             }
         }
         OutlinedButton(onClick = { onAddWidget(NextLessonWidgetReceiver::class.java) }, modifier = Modifier.fillMaxWidth()) {
             Text("Добавить «Следующий урок»")
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Настройка виджетов", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Выбери цветовую тему и какие детали показывать.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WidgetPalette.entries.forEach { palette ->
+                FilterChip(
+                    selected = settings.palette == palette,
+                    onClick = { onSettingsChange(settings.copy(palette = palette)) },
+                    label = { Text(palette.label) },
+                )
+            }
+        }
+        WidgetSettingRow("Показывать кабинет", settings.showRoom) {
+            onSettingsChange(settings.copy(showRoom = it))
+        }
+        WidgetSettingRow("Показывать учителя в виджете следующего урока", settings.showTeacher) {
+            onSettingsChange(settings.copy(showTeacher = it))
         }
         Spacer(Modifier.height(12.dp))
         Text(
@@ -642,14 +694,31 @@ private fun WidgetsPage(
 }
 
 @Composable
-private fun WidgetPreviewCard(title: String, color: Color, content: @Composable () -> Unit) {
+private fun WidgetSettingRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun WidgetPreviewCard(
+    title: String,
+    color: Color,
+    titleColor: Color,
+    contentColor: Color,
+    content: @Composable () -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = color),
+        colors = CardDefaults.cardColors(containerColor = color, contentColor = contentColor),
         shape = RoundedCornerShape(30.dp),
     ) {
         Column(Modifier.padding(18.dp)) {
-            Text(title.uppercase(RUSSIAN), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(title.uppercase(RUSSIAN), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = titleColor)
             Spacer(Modifier.height(8.dp))
             content()
         }
@@ -666,6 +735,7 @@ private fun AccountPage(
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenWebsite: () -> Unit,
+    onOpenSupport: () -> Unit,
 ) {
     var login by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -771,7 +841,10 @@ private fun AccountPage(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = onOpenWebsite) { Text("Открыть сайт BilimClass") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onOpenWebsite) { Text("Открыть BilimClass") }
+                    TextButton(onClick = onOpenSupport) { Text("Поддержка") }
+                }
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -786,13 +859,13 @@ private fun LessonEditorDialog(
     onSave: (Lesson) -> Unit,
     onDelete: (Lesson) -> Unit,
 ) {
-    var subject by remember(initial?.id) { mutableStateOf(initial?.subject.orEmpty()) }
-    var start by remember(initial?.id) { mutableStateOf(initial?.start ?: "08:00") }
-    var end by remember(initial?.id) { mutableStateOf(initial?.end ?: "08:45") }
-    var room by remember(initial?.id) { mutableStateOf(initial?.room.orEmpty()) }
-    var teacher by remember(initial?.id) { mutableStateOf(initial?.teacher.orEmpty()) }
-    var homework by remember(initial?.id) { mutableStateOf(initial?.homework.orEmpty()) }
-    var day by remember(initial?.id) { mutableStateOf(initial?.dayOfWeek ?: defaultDay) }
+    var subject by rememberSaveable(initial?.id) { mutableStateOf(initial?.subject.orEmpty()) }
+    var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.start ?: "08:00") }
+    var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.end ?: "08:45") }
+    var room by rememberSaveable(initial?.id) { mutableStateOf(initial?.room.orEmpty()) }
+    var teacher by rememberSaveable(initial?.id) { mutableStateOf(initial?.teacher.orEmpty()) }
+    var homework by rememberSaveable(initial?.id) { mutableStateOf(initial?.homework.orEmpty()) }
+    var day by rememberSaveable(initial?.id) { mutableIntStateOf(initial?.dayOfWeek ?: defaultDay) }
     val validTimes = runCatching {
         LocalTime.parse(start).isBefore(LocalTime.parse(end))
     }.getOrDefault(false)
@@ -860,26 +933,6 @@ private fun LessonEditorDialog(
     )
 }
 
-private fun lessonsOn(lessons: List<Lesson>, date: LocalDate): List<Lesson> = lessons
-    .filter { lesson ->
-        if (lesson.source == ScheduleStore.SOURCE_BILIMCLASS) lesson.date == date.toString()
-        else lesson.dayOfWeek == date.dayOfWeek.value
-    }
-    .sortedWith(compareBy({ runCatching { LocalTime.parse(it.start) }.getOrDefault(LocalTime.MAX) }, { it.subject }))
-
-private fun findCurrentAndNext(lessons: List<Lesson>): Pair<Lesson?, Lesson?> {
-    val now = LocalTime.now()
-    val current = lessons.firstOrNull { lesson ->
-        val start = runCatching { LocalTime.parse(lesson.start) }.getOrNull()
-        val end = runCatching { LocalTime.parse(lesson.end) }.getOrNull()
-        start != null && end != null && !now.isBefore(start) && now.isBefore(end)
-    }
-    val next = if (current != null) null else lessons.firstOrNull { lesson ->
-        runCatching { LocalTime.parse(lesson.start).isAfter(now) }.getOrDefault(false)
-    }
-    return current to next
-}
-
 private fun dayLabel(day: Int): String = when (day) {
     1 -> "Пн"
     2 -> "Вт"
@@ -889,8 +942,6 @@ private fun dayLabel(day: Int): String = when (day) {
     6 -> "Сб"
     else -> "Вс"
 }
-
-private fun academicYear(date: LocalDate): Int = if (date.monthValue >= 9) date.year else date.year - 1
 
 private val RUSSIAN: Locale = Locale.forLanguageTag("ru-RU")
 private val TIME_PATTERN = Regex("([01]\\d|2[0-3]):[0-5]\\d")

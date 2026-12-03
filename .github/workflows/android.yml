@@ -33,6 +33,9 @@ jobs:
         with:
           gradle-version: wrapper
 
+      - name: Run unit tests and lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace
+
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
@@ -42,4 +45,3 @@ jobs:
           name: MollyLesson-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-

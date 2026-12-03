@@ -33,13 +33,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 import ua.nagivka.mollylesson.MainActivity
 import ua.nagivka.mollylesson.data.Lesson
+import ua.nagivka.mollylesson.data.ScheduleLogic
 import ua.nagivka.mollylesson.data.ScheduleStore
 import java.time.LocalDate
-import java.time.LocalTime
 
 class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodayScheduleWidget
@@ -57,10 +56,11 @@ object TodayScheduleWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val date = LocalDate.now()
         val store = ScheduleStore(context)
-        val lessons = store.lessonsFor(date.toString(), date.dayOfWeek.value)
+        val lessons = store.lessonsFor(date)
         val connected = store.account() != null
+        val settings = WidgetSettingsStore.read(context)
         provideContent {
-            TodayWidgetContent(lessons = lessons, connected = connected)
+            TodayWidgetContent(lessons = lessons, connected = connected, settings = settings)
         }
     }
 }
@@ -73,38 +73,47 @@ object NextLessonWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val date = LocalDate.now()
         val store = ScheduleStore(context)
-        val lessons = store.lessonsFor(date.toString(), date.dayOfWeek.value)
+        val lessons = store.lessonsFor(date)
+        val timing = ScheduleLogic.currentAndNext(lessons)
+        val connected = store.account() != null
+        val settings = WidgetSettingsStore.read(context)
         provideContent {
-            NextLessonContent(lesson = nextLesson(lessons), connected = store.account() != null)
+            NextLessonContent(
+                lesson = timing.first ?: timing.second,
+                connected = connected,
+                isCurrent = timing.first != null,
+                settings = settings,
+            )
         }
     }
 }
 
 @Composable
-private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean) {
+private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean, settings: WidgetSettings) {
     val size = LocalSize.current
     val context = LocalContext.current
     val compact = size.height < 145.dp || size.width < 225.dp
+    val palette = settings.palette
     Column(
         modifier = GlanceModifier.fillMaxSize()
-            .background(ColorProvider(Color(0xFFE9E2FF)))
+            .background(ColorProvider(palette.background))
             .clickable(actionStartActivity(Intent(context, MainActivity::class.java)))
             .padding(if (compact) 14.dp else 18.dp),
         verticalAlignment = Alignment.Vertical.Top,
     ) {
         Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
-            Text("MOLLYLESSON", style = TextStyle(color = ColorProvider(Color(0xFF514477)), fontWeight = FontWeight.Bold))
+            Text("MOLLYLESSON", style = TextStyle(color = ColorProvider(palette.heading), fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(10.dp))
             Text(
                 LocalDate.now().dayOfWeek.localizedDay(),
-                style = TextStyle(color = ColorProvider(Color(0xFF514477))),
+                style = TextStyle(color = ColorProvider(palette.heading)),
             )
         }
         Spacer(GlanceModifier.height(9.dp))
         if (lessons.isEmpty()) {
             Text(
                 if (connected) "На сегодня уроков нет" else "Подключите BilimClass или добавьте уроки",
-                style = TextStyle(color = ColorProvider(Color(0xFF342D4E)), fontWeight = FontWeight.Medium),
+                style = TextStyle(color = ColorProvider(palette.text), fontWeight = FontWeight.Medium),
                 maxLines = 2,
             )
         } else {
@@ -115,17 +124,17 @@ private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean) {
                 ) {
                     Text(
                         lesson.start.ifBlank { "—" },
-                        style = TextStyle(color = ColorProvider(Color(0xFF514477)), fontWeight = FontWeight.Bold),
+                        style = TextStyle(color = ColorProvider(palette.accent), fontWeight = FontWeight.Bold),
                     )
                     Spacer(GlanceModifier.width(10.dp))
                     Text(
                         lesson.subject,
-                        style = TextStyle(color = ColorProvider(Color(0xFF342D4E))),
+                        style = TextStyle(color = ColorProvider(palette.text)),
                         maxLines = 1,
                     )
-                    if (lesson.room.isNotBlank()) {
+                    if (settings.showRoom && lesson.room.isNotBlank()) {
                         Spacer(GlanceModifier.width(10.dp))
-                        Text(lesson.room, style = TextStyle(color = ColorProvider(Color(0xFF514477))))
+                        Text(lesson.room, style = TextStyle(color = ColorProvider(palette.accent)))
                     }
                 }
             }
@@ -134,37 +143,45 @@ private fun TodayWidgetContent(lessons: List<Lesson>, connected: Boolean) {
 }
 
 @Composable
-private fun NextLessonContent(lesson: Lesson?, connected: Boolean) {
+private fun NextLessonContent(lesson: Lesson?, connected: Boolean, isCurrent: Boolean, settings: WidgetSettings) {
     val compact = LocalSize.current.width < 210.dp
     val context = LocalContext.current
+    val palette = settings.palette
     Column(
         modifier = GlanceModifier.fillMaxSize()
-            .background(ColorProvider(Color(0xFFDCE8FF)))
+            .background(ColorProvider(palette.background))
             .clickable(actionStartActivity(Intent(context, MainActivity::class.java)))
             .padding(if (compact) 14.dp else 18.dp),
         verticalAlignment = Alignment.Vertical.Top,
     ) {
-        Text("СЛЕДУЮЩИЙ УРОК", style = TextStyle(color = ColorProvider(Color(0xFF33496B)), fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(
+            if (isCurrent) "СЕЙЧАС ИДЁТ" else "СЛЕДУЮЩИЙ УРОК",
+            style = TextStyle(color = ColorProvider(palette.heading), fontWeight = FontWeight.Bold),
+            maxLines = 1,
+        )
         Spacer(GlanceModifier.height(8.dp))
         if (lesson == null) {
             Text(
                 if (connected) "На сегодня всё!" else "Добавьте расписание",
-                style = TextStyle(color = ColorProvider(Color(0xFF23334F)), fontWeight = FontWeight.Bold),
+                style = TextStyle(color = ColorProvider(palette.text), fontWeight = FontWeight.Bold),
                 maxLines = 2,
             )
         } else {
             Text(
                 lesson.subject,
-                style = TextStyle(color = ColorProvider(Color(0xFF23334F)), fontWeight = FontWeight.Bold),
+                style = TextStyle(color = ColorProvider(palette.text), fontWeight = FontWeight.Bold),
                 maxLines = if (compact) 1 else 2,
             )
             Spacer(GlanceModifier.height(4.dp))
             Text(
                 listOf(lesson.start, lesson.end).filter(String::isNotBlank).joinToString("–").ifBlank { "Время уточняется" },
-                style = TextStyle(color = ColorProvider(Color(0xFF33496B))),
+                style = TextStyle(color = ColorProvider(palette.accent)),
             )
-            if (lesson.room.isNotBlank()) {
-                Text("Кабинет ${lesson.room}", style = TextStyle(color = ColorProvider(Color(0xFF33496B))))
+            if (settings.showRoom && lesson.room.isNotBlank()) {
+                Text("Кабинет ${lesson.room}", style = TextStyle(color = ColorProvider(palette.accent)))
+            }
+            if (settings.showTeacher && lesson.teacher.isNotBlank()) {
+                Text(lesson.teacher, style = TextStyle(color = ColorProvider(palette.accent)), maxLines = 1)
             }
         }
     }
@@ -180,22 +197,9 @@ object WidgetUpdater {
     }
 
     fun pin(context: Context, receiver: Class<out GlanceAppWidgetReceiver>): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 26) return false
         val manager = AppWidgetManager.getInstance(context)
         if (!manager.isRequestPinAppWidgetSupported) return false
         return manager.requestPinAppWidget(ComponentName(context, receiver), null, null)
-    }
-}
-
-private fun nextLesson(lessons: List<Lesson>): Lesson? {
-    val now = LocalTime.now()
-    return lessons.firstOrNull { lesson ->
-        val start = runCatching { LocalTime.parse(lesson.start) }.getOrNull()
-        val end = runCatching { LocalTime.parse(lesson.end) }.getOrNull()
-        start != null && end != null && !now.isBefore(start) && now.isBefore(end)
-    } ?: lessons.firstOrNull { lesson ->
-        val start = runCatching { LocalTime.parse(lesson.start) }.getOrNull()
-        start != null && start.isAfter(now)
     }
 }
 
@@ -208,4 +212,3 @@ private fun java.time.DayOfWeek.localizedDay(): String = when (this.value) {
     6 -> "СБ"
     else -> "ВС"
 }
-

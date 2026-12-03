@@ -5,8 +5,9 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="MollyLesson"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.MollyLesson"
         android:usesCleartextTraffic="false">
@@ -24,7 +25,7 @@
         <receiver
             android:name=".widget.TodayWidgetReceiver"
             android:exported="true"
-            android:label="Сегодня">
+            android:label="@string/today_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -36,7 +37,7 @@
         <receiver
             android:name=".widget.NextLessonWidgetReceiver"
             android:exported="true"
-            android:label="Следующий урок">
+            android:label="@string/next_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

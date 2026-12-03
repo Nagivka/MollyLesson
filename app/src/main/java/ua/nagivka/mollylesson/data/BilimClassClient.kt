@@ -1,5 +1,6 @@
 package ua.nagivka.mollylesson.data
 
+import androidx.core.content.edit
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -15,14 +16,21 @@ import java.time.DayOfWeek
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-class BilimClassException(message: String, val needsLogin: Boolean = false) : IOException(message)
+class BilimClassException(
+    message: String,
+    val needsLogin: Boolean = false,
+    val needsHumanVerification: Boolean = false,
+    val retryable: Boolean = true,
+) : IOException(message)
 
-class BilimClassClient {
-    private val http = OkHttpClient.Builder()
+class BilimClassClient(
+    private val baseUrl: String = BASE_URL,
+    private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
-        .build()
+        .build(),
+) {
 
     fun login(login: String, password: String, eduYear: Int, deviceId: String): BilimAccount {
         val body = JSONObject()
@@ -32,7 +40,7 @@ class BilimClassClient {
             .toString()
             .toRequestBody(JSON_MEDIA_TYPE)
         val request = Request.Builder()
-            .url("$BASE_URL/api/v2/os/login")
+            .url("${baseUrl.trimEnd('/')}/api/v2/os/login")
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .header("x-localization", "ru")
@@ -41,6 +49,7 @@ class BilimClassClient {
             .build()
 
         val root = execute(request)
+        humanVerificationException(root.toString())?.let { throw it }
         if (!root.optBoolean("success", root.has("access_token"))) {
             throw BilimClassException(extractMessage(root) ?: "BilimClass не принял данные для входа.")
         }
@@ -89,7 +98,7 @@ class BilimClassClient {
     }
 
     fun fetchWeek(account: BilimAccount, date: LocalDate = LocalDate.now()): List<Lesson> {
-        val url = "$BASE_URL/api/v4/os/clientoffice/schedule".toHttpUrl().newBuilder()
+        val url = "${baseUrl.trimEnd('/')}/api/v4/os/clientoffice/schedule".toHttpUrl().newBuilder()
             .addQueryParameter("schoolId", account.schoolId.toString())
             .addQueryParameter("eduYear", account.eduYear.toString())
             .addQueryParameter("studentSchoolUuid", account.studentSchoolUuid)
@@ -142,12 +151,36 @@ class BilimClassClient {
             http.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 val json = runCatching { JSONObject(body) }.getOrNull()
+                humanVerificationException(body)?.let { throw it }
                 if (!response.isSuccessful) {
-                    if (response.code == 401 || response.code == 403) {
-                        throw BilimClassException("Сессия BilimClass истекла. Войдите снова.", needsLogin = true)
+                    if (response.code == 401) {
+                        throw BilimClassException(
+                            "Сессия BilimClass истекла. Войдите снова.",
+                            needsLogin = true,
+                            retryable = false,
+                        )
                     }
                     val explanation = json?.let(::extractMessage)
-                    throw BilimClassException(explanation ?: "BilimClass ответил с ошибкой (${response.code}).")
+                    if (response.code == 403) {
+                        throw BilimClassException(
+                            explanation ?: "BilimClass отклонил запрос. Проверьте вход на официальном сайте и попробуйте позже.",
+                            retryable = false,
+                        )
+                    }
+                    if (response.code == 429) {
+                        val wait = response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)
+                        val message = if (wait == null) {
+                            "BilimClass временно ограничил частоту запросов. Подождите и попробуйте позже."
+                        } else {
+                            "BilimClass временно ограничил частоту запросов. Повторите через $wait сек."
+                        }
+                        // Do not automatically repeat rate-limited requests; wait for the server's window.
+                        throw BilimClassException(message, retryable = false)
+                    }
+                    throw BilimClassException(
+                        explanation ?: "BilimClass ответил с ошибкой (${response.code}).",
+                        retryable = response.code >= 500,
+                    )
                 }
                 return json ?: throw BilimClassException("BilimClass вернул пустой или некорректный ответ.")
             }
@@ -156,6 +189,30 @@ class BilimClassClient {
         } catch (_: IOException) {
             throw BilimClassException("Нет связи с BilimClass. Проверьте интернет и попробуйте ещё раз.")
         }
+    }
+
+    private fun humanVerificationException(responseBody: String): BilimClassException? {
+        val lowered = responseBody.lowercase()
+        val challengeDetected = listOf(
+            "captcha",
+            "recaptcha",
+            "smartcaptcha",
+            "не удалось подтвердить",
+            "не робот",
+            "проверку на робота",
+            "verify you are human",
+            "verify that you are human",
+            "checking your browser",
+            "cf-challenge",
+            "cf-turnstile",
+            "challenge-platform",
+        ).any(lowered::contains)
+        if (!challengeDetected) return null
+        return BilimClassException(
+            "BilimClass включил проверку «не робот». MollyLesson не может пройти CAPTCHA автоматически: это ограничение входа BilimClass. Проверьте вход на официальном сайте. Если официальное приложение или сайт тоже не пускают, смените пароль и обратитесь в поддержку BilimClass.",
+            needsHumanVerification = true,
+            retryable = false,
+        )
     }
 
     private fun extractMessage(json: JSONObject): String? = sequenceOf(
@@ -172,14 +229,13 @@ class BilimClassClient {
         private const val BASE_URL = "https://api.bilimclass.kz"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val API_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu")
-        private val TIME_RANGE = Regex("(\\d{1,2}:\\d{2})\\s*[-–—]\\s*(\\d{1,2}:\\d{2})")
+        private val TIME_RANGE = Regex("((?:[01]?\\d|2[0-3]):[0-5]\\d)\\s*[-–—]\\s*((?:[01]?\\d|2[0-3]):[0-5]\\d)")
 
         fun newDeviceId(context: android.content.Context): String {
             val prefs = context.applicationContext.getSharedPreferences("mollylesson_device_v1", 0)
             return prefs.getString("mathrix", null) ?: UUID.randomUUID().toString().also {
-                prefs.edit().putString("mathrix", it).apply()
+                prefs.edit { putString("mathrix", it) }
             }
         }
     }
 }
-

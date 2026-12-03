@@ -4,9 +4,11 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
+import java.time.LocalDate
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -54,7 +56,7 @@ private class SecureVault(context: Context) {
 
     fun write(name: String, value: String?) {
         if (value == null) {
-            preferences.edit().remove(name).commit()
+            preferences.edit { remove(name) }
             return
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -62,7 +64,7 @@ private class SecureVault(context: Context) {
         val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
             Base64.encodeToString(ciphertext, Base64.NO_WRAP)
-        check(preferences.edit().putString(name, packed).commit())
+        preferences.edit { putString(name, packed) }
     }
 
     private fun getKey(): SecretKey {
@@ -95,18 +97,13 @@ class ScheduleStore(context: Context) {
 
     fun allLessons(): List<Lesson> = readLessons("lessons")
 
-    fun lessonsFor(dateIso: String, dayOfWeek: Int): List<Lesson> = allLessons()
-        .filter { lesson ->
-            if (lesson.source == SOURCE_BILIMCLASS) lesson.date == dateIso
-            else lesson.dayOfWeek == dayOfWeek
-        }
-        .sortedWith(compareBy<Lesson>({ it.start.ifBlank { "99:99" } }, { it.subject }))
+    fun lessonsFor(date: LocalDate): List<Lesson> = ScheduleLogic.lessonsOn(allLessons(), date)
 
-    fun replaceBilimClassLessons(lessons: List<Lesson>) {
+    fun replaceBilimClassLessons(lessons: List<Lesson>, dateInWeek: LocalDate = LocalDate.now()) {
         val manual = readLessons("manual_lessons")
-        vault.write("manual_lessons", encodeLessons(manual))
-        vault.write("bilim_lessons", encodeLessons(lessons.map { it.copy(source = SOURCE_BILIMCLASS) }))
-        vault.write("lessons", encodeLessons(manual + lessons.map { it.copy(source = SOURCE_BILIMCLASS) }))
+        val remote = ScheduleLogic.mergeBilimClassWeek(readLessons("bilim_lessons"), lessons, dateInWeek)
+        vault.write("bilim_lessons", encodeLessons(remote))
+        vault.write("lessons", encodeLessons(manual + remote))
     }
 
     fun saveManualLesson(lesson: Lesson) {
@@ -159,18 +156,24 @@ class ScheduleStore(context: Context) {
         vault.write("bilim_account", null)
         vault.write("bilim_lessons", null)
         vault.write("lessons", encodeLessons(readLessons("manual_lessons")))
-        status.edit().remove("last_sync").remove("sync_error").apply()
+        status.edit {
+            remove("last_sync")
+            remove("sync_error")
+        }
     }
 
     fun lastSyncMillis(): Long = status.getLong("last_sync", 0L)
     fun syncError(): String? = status.getString("sync_error", null)
 
     fun markSynced() {
-        status.edit().putLong("last_sync", System.currentTimeMillis()).remove("sync_error").apply()
+        status.edit {
+            putLong("last_sync", System.currentTimeMillis())
+            remove("sync_error")
+        }
     }
 
     fun markSyncError(message: String) {
-        status.edit().putString("sync_error", message.take(240)).apply()
+        status.edit { putString("sync_error", message.take(240)) }
     }
 
     private fun readLessons(key: String): List<Lesson> = runCatching {

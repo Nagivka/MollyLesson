@@ -2,9 +2,8 @@
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#E9E2FF"
     android:gravity="center"
     android:padding="16dp"
-    android:text="MollyLesson · загружаем расписание…"
-    android:textColor="#342D4E"
+    android:text="@string/widget_loading"
+    android:textColor="@color/widget_loading_text"
     android:textSize="14sp" />
