@@ -44,7 +44,7 @@ jobs:
 
       - name: Package ZIP
         shell: pwsh
-        run: Compress-Archive -Path publish/win-x64/* -DestinationPath publish/MollyLesson-Windows-x64.zip -CompressionLevel Optimal
+        run: Compress-Archive -LiteralPath publish/win-x64/MollyLesson.Desktop.exe -DestinationPath publish/MollyLesson-Windows-x64.zip -CompressionLevel Optimal
 
       - name: Upload Windows widget
         uses: actions/upload-artifact@v4
